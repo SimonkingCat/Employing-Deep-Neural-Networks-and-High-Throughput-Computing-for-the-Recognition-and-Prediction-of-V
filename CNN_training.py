@@ -17,6 +17,12 @@ from torch.autograd import Variable
 
 use_cuda = torch.cuda.is_available()
 print(use_cuda)
+DEVICE = torch.device('cuda' if use_cuda else 'cpu')
+
+# Paths relative to this repository, so the scripts run on any machine
+REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(REPO_DIR, 'CNN_training')
+MODEL_DIR = os.path.join(REPO_DIR, 'model')
 
 
 def to_gray(img):
@@ -159,14 +165,14 @@ def save_model(model, folder_dir):
     # output: save model
 
     make_dir(folder_dir)
-    torch.save(model.state_dict(), folder_dir + 'model.pt')
+    torch.save(model.state_dict(), os.path.join(folder_dir, 'model.pt'))
 
 
 def load_model(model, folder_dir):
     # input: model and path
     # output: load model
 
-    model.load_state_dict(torch.load(folder_dir + 'model.pt'))
+    model.load_state_dict(torch.load(os.path.join(folder_dir, 'model.pt'), map_location=DEVICE))
 
 
 def save_img(img, file_dir):
@@ -176,8 +182,8 @@ def save_img(img, file_dir):
     img.save(file_dir)
 '''
 # load images
-file_img = r'E:\scr\cropped_1_001.png'
-file_scr = r'E:\scr\cropped_1_001_t_new.png'
+file_img = os.path.join(DATA_DIR, 'png_cut', 'cropped_1_001.png')
+file_scr = os.path.join(DATA_DIR, 'scr', 'cropped_1_001_t_new.png')
 
 img = cv2.imread(file_img)
 scr = cv2.imread(file_scr)
@@ -192,8 +198,8 @@ def get_all_images(folder_path, extension='.png'):
     return [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(extension)]
 
 
-img_folder = r'.\ori'
-scr_folder = r'.\scr'
+img_folder = os.path.join(DATA_DIR, 'png_cut')
+scr_folder = os.path.join(DATA_DIR, 'scr')
 
 
 def load_images_from_folder(imge_folder, scr_folder):
@@ -227,7 +233,7 @@ scr = change_background(scr)
 
 # image tensor
 img_ = torch.from_numpy((img.transpose((2,0,1)).astype('float32') / 255.)[np.newaxis,:,:,:])
-img_ = img_.cuda()
+img_ = img_.to(DEVICE)
 
 # get mask and correspondance
 mask, corr = masking(scr)
@@ -235,9 +241,9 @@ print(mask)
 n_label = len(np.unique(mask)) - 1
 
 # index tensor
-target_scr = torch.from_numpy(mask).long().cuda()
-idx_sim = torch.from_numpy(np.where(mask == np.unique(mask)[-1])[0]).cuda()
-idx_scr = torch.from_numpy(np.where(mask != np.unique(mask)[-1])[0]).cuda()
+target_scr = torch.from_numpy(mask).long().to(DEVICE)
+idx_sim = torch.from_numpy(np.where(mask == np.unique(mask)[-1])[0]).to(DEVICE)
+idx_scr = torch.from_numpy(np.where(mask != np.unique(mask)[-1])[0]).to(DEVICE)
 
 print("The number of class: {}".format(n_label))
 
@@ -275,7 +281,7 @@ round_ += 1
 
 # build a network
 model = Model(img_.size(1))
-model.cuda()
+model.to(DEVICE)
 
 # define loss functions
 criterion_sim = torch.nn.CrossEntropyLoss()
@@ -315,8 +321,8 @@ for i in range(n_iter):
 
     pred_con_y = pred[1:, :, :] - pred[0:-1, :, :]
     pred_con_z = pred[:, 1:, :] - pred[:, 0:-1, :]
-    target_con_y = torch.zeros(img_.size(2) - 1, img_.size(3), n_channel).cuda()
-    target_con_z = torch.zeros(img_.size(2), img_.size(3) - 1, n_channel).cuda()
+    target_con_y = torch.zeros(img_.size(2) - 1, img_.size(3), n_channel).to(DEVICE)
+    target_con_z = torch.zeros(img_.size(2), img_.size(3) - 1, n_channel).to(DEVICE)
 
     pred = pred.contiguous().view(-1, n_channel)
     _, target_sim = torch.max(pred, 1)
@@ -336,7 +342,7 @@ for i in range(n_iter):
         print(i, '/', n_iter, '|', ' label num :', len(np.unique(target_sim.cpu().numpy())), ' | loss :', loss.item())
 
         if loss.item() < criteria:
-            model_dir = r'.\model'
+            model_dir = MODEL_DIR
             save_model(model, model_dir)
 
 
@@ -347,13 +353,13 @@ for i in range(n_iter):
     lr_scheduler.step()
 
 # load model
-model_dir = r'.\model'
+model_dir = MODEL_DIR
 load_model(model, model_dir)
 
 # load test image
-img = cv2.imread(r'E:\scr\cropped_1_001.png')
+img = cv2.imread(file_img)
 img_ = torch.from_numpy((img.transpose((2,0,1)).astype('float32') / 255.)[np.newaxis,:,:,:])
-img_ = img_.cuda()
+img_ = img_.to(DEVICE)
 
 # forward propagation
 model.eval()
@@ -370,7 +376,7 @@ seg_map = np.array([corr[c] for c in pred_max])
 seg_map = seg_map.reshape(img_.size(2), img_.size(3), 3).astype(np.uint8)
 
 # save overlay result
-result_dir = r'.\results'
+result_dir = os.path.join(REPO_DIR, 'results')
 make_dir(result_dir)
 
 overlay_pil = image_blend(img, seg_map, 0.3)
@@ -378,7 +384,7 @@ save_img(overlay_pil, result_dir + '/overlay_' + str(round_) + '.png')
 overlay_pil
 
 # save segmentation result
-result_dir =r'.\results_segment'
+result_dir = os.path.join(REPO_DIR, 'results', 'segments')
 make_dir(result_dir)
 
 seg_pil = Image.fromarray(seg_map)
@@ -390,7 +396,7 @@ uc_map = (margin_sampling(prob_map).detach().cpu().numpy() * 255).astype('uint8'
 uc_map_red = to_red(uc_map)
 
 # save uncertainty result
-result_dir = r'.\uncertainty result'
+result_dir = os.path.join(REPO_DIR, 'results', 'uncertainty')
 make_dir(result_dir)
 
 uc_pil = Image.fromarray(uc_map_red)
