@@ -8,12 +8,20 @@ import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 import seaborn as sns
 import numpy as np
+import os
 from sklearn.metrics import r2_score
 
 
 
 # 读取CSV文件
-data = pd.read_csv('input_remove.csv')
+REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+# input_remove.csv was a filtered copy used in the paper; fall back to the full table in the repo
+_csv = os.path.join(REPO_DIR, 'input_remove.csv')
+if not os.path.exists(_csv):
+    _csv = os.path.join(REPO_DIR, 'DNN_training', 'input.csv')
+PIC_DIR = os.path.join(REPO_DIR, 'pic_remove')
+os.makedirs(PIC_DIR, exist_ok=True)
+data = pd.read_csv(_csv)
 
 X = data[['time', 'Distance (um)', 'Distance to position', 'Average Content of C (wt. %)', 'Average Content of N (wt. %)', 'Theoretical value of cementite']].values
 y = data['Actual value of cementite'].values
@@ -91,7 +99,7 @@ for epoch in range(num_epochs):
     plt.title(f"Actual vs. Predicted Value\nR2 = {r2:.4f}, MSE = {mse:.4e}")
     plt.legend()
     plt.grid(True)
-    plt.savefig('./pic_remove/Actual vs. Predicted Value_1.png')
+    plt.savefig(os.path.join(PIC_DIR, 'Actual vs. Predicted Value_1.png'))
     plt.show()
 
     plt.figure(figsize=(10, 6))
@@ -103,7 +111,7 @@ for epoch in range(num_epochs):
     plt.title("Loss vs. Epoch")
     plt.legend()
     plt.grid(True)
-    plt.savefig('./pic_remove/Loss vs. Epoch.png')
+    plt.savefig(os.path.join(PIC_DIR, 'Loss vs. Epoch.png'))
     plt.show()
 
 with torch.no_grad():
@@ -118,11 +126,11 @@ plt.ylabel("Predicted Value")
 plt.title("Actual vs. Predicted Value")
 plt.legend()
 plt.grid(True)
-plt.savefig('./pic_remove/Actual vs. Predicted Value_2.png')
+plt.savefig(os.path.join(PIC_DIR, 'Actual vs. Predicted Value_2.png'))
 plt.show()
 
 
-torch.save(model.state_dict(), './model_1.pth')
+torch.save(model.state_dict(), os.path.join(REPO_DIR, 'model_1.pth'))
 
 
 # 计算相关矩阵
@@ -148,7 +156,7 @@ ax_hist.hist(correlation_matrix.values.flatten(), bins=15, weights=weights, colo
 ax_hist.set_title('Distribution of Pearson Coefficients')
 ax_hist.set_xlabel('Pearson Coefficients')
 ax_hist.set_ylabel('Proportion')
-plt.savefig('./pic_remove/Correlation Matrix.png')
+plt.savefig(os.path.join(PIC_DIR, 'Correlation Matrix.png'))
 plt.show()
 
 

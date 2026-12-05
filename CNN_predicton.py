@@ -17,6 +17,12 @@ from torch.autograd import Variable
 
 use_cuda = torch.cuda.is_available()
 print(use_cuda)
+DEVICE = torch.device('cuda' if use_cuda else 'cpu')
+
+# Paths relative to this repository, so the scripts run on any machine
+REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(REPO_DIR, 'CNN_training')
+MODEL_DIR = os.path.join(REPO_DIR, 'model')
 
 
 def to_gray(img):
@@ -168,14 +174,14 @@ def save_model(model, folder_dir):
     # output: save model
 
     make_dir(folder_dir)
-    torch.save(model.state_dict(), folder_dir + 'model.pt')
+    torch.save(model.state_dict(), os.path.join(folder_dir, 'model.pt'))
 
 
 def load_model(model, folder_dir):
     # input: model and path
     # output: load model
 
-    model.load_state_dict(torch.load(folder_dir + 'model.pt'))
+    model.load_state_dict(torch.load(os.path.join(folder_dir, 'model.pt'), map_location=DEVICE))
 
 
 def save_img(img, file_dir):
@@ -185,8 +191,8 @@ def save_img(img, file_dir):
     img.save(file_dir)
 
 # load images
-file_img = r'E:\scr\png_cut\cropped_1_001.png'
-file_scr = r'E:\scr\scr\cropped_1_001_t_new.png'
+file_img = os.path.join(DATA_DIR, 'png_cut', 'cropped_1_001.png')
+file_scr = os.path.join(DATA_DIR, 'scr', 'cropped_1_001_t_new.png')
 
 img = cv2.imread(file_img)
 scr = cv2.imread(file_scr)
@@ -201,7 +207,7 @@ a = image_overlay(img, scr)
 
 # image tensor
 img_ = torch.from_numpy((img.transpose((2,0,1)).astype('float32') / 255.)[np.newaxis,:,:,:])
-img_ = img_.cuda()
+img_ = img_.to(DEVICE)
 
 # get mask and correspondance
 
@@ -216,9 +222,9 @@ mask, corr = masking(scr, predefined_colors=my_colors)
 n_label = len(np.unique(mask)) - 1
 
 # index tensor
-target_scr = torch.from_numpy(mask).long().cuda()
-idx_sim = torch.from_numpy(np.where(mask == np.unique(mask)[-1])[0]).cuda()
-idx_scr = torch.from_numpy(np.where(mask != np.unique(mask)[-1])[0]).cuda()
+target_scr = torch.from_numpy(mask).long().to(DEVICE)
+idx_sim = torch.from_numpy(np.where(mask == np.unique(mask)[-1])[0]).to(DEVICE)
+idx_scr = torch.from_numpy(np.where(mask != np.unique(mask)[-1])[0]).to(DEVICE)
 
 print("The number of class: {}".format(n_label))
 
@@ -256,7 +262,7 @@ round_ += 1
 
 # build a network
 model = Model(img_.size(1))
-model.cuda()
+model.to(DEVICE)
 
 """# define loss functions
 criterion_sim = torch.nn.CrossEntropyLoss()
@@ -293,8 +299,8 @@ lambda_con = 0
 
     pred_con_y = pred[1:, :, :] - pred[0:-1, :, :]
     pred_con_z = pred[:, 1:, :] - pred[:, 0:-1, :]
-    target_con_y = torch.zeros(img_.size(2) - 1, img_.size(3), n_channel).cuda()
-    target_con_z = torch.zeros(img_.size(2), img_.size(3) - 1, n_channel).cuda()
+    target_con_y = torch.zeros(img_.size(2) - 1, img_.size(3), n_channel).to(DEVICE)
+    target_con_z = torch.zeros(img_.size(2), img_.size(3) - 1, n_channel).to(DEVICE)
 
     pred = pred.contiguous().view(-1, n_channel)
     _, target_sim = torch.max(pred, 1)
@@ -314,7 +320,7 @@ lambda_con = 0
         print(i, '/', n_iter, '|', ' label num :', len(np.unique(target_sim.cpu().numpy())), ' | loss :', loss.item())
 
         if loss.item() < criteria:
-            model_dir = 'D:/PythonProjects/OpenSource-main/weakly_supervised_microstructure_segmentation/ckpt_files/'
+            model_dir = MODEL_DIR
             save_model(model, model_dir)
 
 
@@ -325,15 +331,17 @@ lambda_con = 0
     lr_scheduler.step()"""
 
 # load model
-model_dir = './model'
+model_dir = MODEL_DIR
 load_model(model, model_dir)
 
 # 输入文件夹和输出文件夹的路径
-input_img_folder = r'.\png_cut'
-input_scr_folder = r'.\scr'
-output_overlay_folder = r'.\results'
-output_segment_folder = r'.\pug_cut_results'
-output_uncertainty_folder = r'.\uncertainty result'
+input_img_folder = os.path.join(DATA_DIR, 'png_cut')
+input_scr_folder = os.path.join(DATA_DIR, 'scr')
+output_overlay_folder = os.path.join(REPO_DIR, 'results')
+output_segment_folder = os.path.join(REPO_DIR, 'results', 'segments')
+output_uncertainty_folder = os.path.join(REPO_DIR, 'results', 'uncertainty')
+for _d in (output_overlay_folder, output_segment_folder, output_uncertainty_folder):
+    make_dir(_d)
 
 # 获取输入文件夹中的所有文件名称
 all_files = os.listdir(input_img_folder)
@@ -347,7 +355,7 @@ for file_name in all_files:
 
     img = cv2.imread(img_path)
     img_ = torch.from_numpy((img.transpose((2, 0, 1)).astype('float32') / 255.)[np.newaxis, :, :, :])
-    img_ = img_.cuda()
+    img_ = img_.to(DEVICE)
 
     # forward propagation
     model.eval()

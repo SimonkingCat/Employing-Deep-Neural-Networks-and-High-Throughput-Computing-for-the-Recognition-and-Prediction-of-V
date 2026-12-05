@@ -36,19 +36,16 @@ A CUDA GPU is optional; the scripts fall back to the CPU.
 
 ## Running the scripts
 
-The scripts were written for the original analysis and still contain paths
-from the author's machine. Edit them before running:
-
-- `CNN_predicton.py` reads images from `E:\scr\...` and `.\png_cut`; point
-  these at `CNN_training/png_cut/` and `CNN_training/scr/`.
-- `MLP_pytorch.py` reads `input_remove.csv`; point it at
-  `DNN_training/input.csv` (or a filtered copy of it).
-
-Then run, for example:
+All paths are relative to the repository, so the scripts run from any folder:
 
 ```bash
-python MLP_pytorch.py
+python CNN_training.py    # trains the CNN on CNN_training/png_cut + CNN_training/scr, saves model/model.pt
+python CNN_predicton.py   # segments every crop in CNN_training/png_cut, writes results/
+python MLP_pytorch.py     # trains the MLP on DNN_training/input.csv, writes pic_remove/ and model_1.pth
 ```
+
+`MLP_pytorch.py` uses `input_remove.csv` (the filtered table from the paper) if you
+place it in the repository root, and otherwise the full `DNN_training/input.csv`.
 
 ## Citation
 
